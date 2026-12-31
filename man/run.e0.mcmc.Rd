@@ -22,7 +22,7 @@ run.e0.mcmc(sex = c("Female", "Male"), nr.chains = 3, iter = 160000,
 continue.e0.mcmc(iter, chain.ids = NULL, 
     output.dir = file.path(getwd(), "bayesLife.output"), 
     parallel = FALSE, nr.nodes = NULL, auto.conf = NULL, 
-    verbose = FALSE, verbose.iter = 10, \dots)
+    verbose = FALSE, verbose.iter = 10, seed = NULL, \dots)
 }
 
 \arguments{
@@ -40,7 +40,7 @@ continue.e0.mcmc(iter, chain.ids = NULL,
   \item{my.locations.file}{File name containing user-specified locations. See Details below.}
   \item{use.wpp.data}{Logical indicating if default WPP data should be used, i.e. if \code{my.e0.file} will be matched with the WPP data in terms of time periods and locations. If \code{FALSE}, it is assumed that the \code{my.e0.file} contains all locations and time periods to be included in the simulation.}
   \item{constant.variance}{Logical indicating if the model should be estimated using constant variance. It should only be used if the standard deviation lowess is to be analysed, see \code{\link{compute.loess}}.}
-  \item{seed}{Seed of the random number generator. If \code{NULL} no seed is set. It can be used to generate reproducible results.}
+  \item{seed}{Seed of the random number generator. If \code{NULL} no seed is set. It can be used to generate reproducible results. When continuing a simulation, the random number generator is not restored to its state from the end of the previous run, thus set \code{seed} (to a different value than in the previous run) if the continuation should be reproducible. If \code{iter} is \sQuote{auto}, the seed is set only once, at the beginning.}
   \item{parallel}{Logical determining if the simulation should run multiple chains in parallel. If it is \code{TRUE}, the package \pkg{snowFT} is required.}
   \item{nr.nodes}{Relevant only if \code{parallel} is \code{TRUE}. It gives the number of nodes for running the simulation in parallel. By default it equals to the number of chains.}
   \item{compression.type}{One of \sQuote{None}, \sQuote{gz}, \sQuote{xz}, \sQuote{bz}, determining type of a compression of the MCMC files.}

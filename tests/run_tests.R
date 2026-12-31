@@ -26,6 +26,9 @@ if(!cran) {
 	test.subnational.predictions()
 	test.my.locations.extra()
 	test.reproduce.simulation()
+	test.truncated.samplers()
+	test.random.seed()
+	test.extra.uses.all.chains()
 	for (wpp in c(2019, 2024)){
 	    test.estimate.mcmc(wpp.year = wpp)
 	    test.run.annual.simulation(wpp.year = wpp)

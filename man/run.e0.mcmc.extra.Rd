@@ -12,7 +12,8 @@ run.e0.mcmc.extra(sim.dir = file.path(getwd(), "bayesLife.output"),
     countries = NULL, my.e0.file = NULL, 
     iter = NULL, thin = 1, burnin = 0, 
     parallel = FALSE, nr.nodes = NULL,  my.locations.file = NULL,
-    country.overwrites = NULL, verbose = FALSE, verbose.iter = 100, ...)
+    country.overwrites = NULL, verbose = FALSE, verbose.iter = 100, 
+    seed = NULL, \dots)
 }
 \arguments{
   \item{sim.dir}{
@@ -27,10 +28,10 @@ File name containing user-specified time series of life expectancy for countries
 Number of iterations to be used for sampling from the posterior distribution of the hyperparameters. By default, the number of (possibly thinned) iterations used in the existing simulation is taken.
 }
   \item{thin}{
-Thinning interval for sampling from the posterior distribution of the hyperparameters.
+Thinning interval for sampling from the posterior distribution of the hyperparameters. It is applied within each chain.
 }
   \item{burnin}{
-Number of iterations discarded before sampling from the posterior distribution of the hyperparameters.
+Number of iterations discarded from each chain before sampling from the posterior distribution of the hyperparameters.
 }
   \item{parallel}{
 Logical determining if the simulation should run multiple chains in parallel.
@@ -44,6 +45,7 @@ Relevant only if \code{parallel} is \code{TRUE}. It gives the number of nodes fo
 Logical switching log messages on and off.
 }
 \item{verbose.iter}{Integer determining how often (in number of iterations) log messages are outputted during the estimation.}
+\item{seed}{Seed of the random number generator. If \code{NULL} no seed is set. It can be used to generate reproducible results.}
 \item{\dots}{Additional parameters to be passed to the function \code{snowFT::performParallel}, if \code{parallel} is \code{TRUE}.}
 }
 \details{

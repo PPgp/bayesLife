@@ -27,35 +27,36 @@ dnorm.trunc<-function(x,mean,sd,low,high){
   return(out)
 }
 
-rnorm.trunc<-function(mean,sd,low,high){
-  temp<--999
-  maxit <- 10
-  i <- 1
-  while((temp<low || temp>high) && i <= maxit) {
-     temp<-rnorm(1,mean=mean,sd=sd)
-     i <- i+1
-  }
-  if (i > maxit) {
-  	temp <- if(temp<low) low else high
-  	warning(paste('Maximum iterations reached in rnorm.trunc(', 
-  				mean, ',', sd, '). Value truncated to ', temp, '.', sep=''), immediate.=TRUE)
-  }
-  return(temp)
+rnorm.trunc <- function(mean, sd, low, high, maxit = 10) {
+    # Exact draw from the normal distribution truncated to [low, high].
+    # Up to maxit rejection trials are made; if all of them fall outside, 
+    # the draw is made by inversion of the CDF on the log scale.
+    for(i in seq_len(maxit)) {
+        x <- rnorm(1, mean = mean, sd = sd)
+        if(x >= low && x <= high) return(x)
+    }
+    a <- (low - mean)/sd
+    b <- (high - mean)/sd
+    # an interval in the upper tail is reflected to the lower tail, where the log CDF is accurate
+    flip <- a > 0
+    lp.low <- pnorm(if(flip) -b else a, log.p = TRUE)
+    lp.high <- pnorm(if(flip) -a else b, log.p = TRUE)
+    u <- runif(1)
+    z <- qnorm(lp.high + log(u + (1 - u) * exp(lp.low - lp.high)), log.p = TRUE)
+    x <- mean + sd * (if(flip) -z else z)
+    return(min(max(x, low), high)) # guard against roundoff
 }
 
-rgamma.ltrunc<-function(shape,rate,low){
-  temp<--999
-  maxit <- 10
-  i <- 1
-  while(temp<low && i <= maxit) {
-     temp<-rgamma(1,shape=shape,rate=rate)
-     i <- i+1
-  }
-  if (i > maxit) {
-  	temp <- low
-  	warning(paste('Maximum iterations reached in rgamma.ltrunc(', shape, ',', rate, ').', sep=''), immediate.=TRUE)
-  }
-  return(temp)
+rgamma.ltrunc <- function(shape, rate, low, maxit = 10) {
+    # Exact draw from the gamma distribution truncated to [low, Inf).
+    # As in rnorm.trunc, up to maxit rejection trials, then inversion of the (upper tail) CDF.
+    for(i in seq_len(maxit)) {
+        x <- rgamma(1, shape = shape, rate = rate)
+        if(x >= low) return(x)
+    }
+    lp <- pgamma(low, shape = shape, rate = rate, lower.tail = FALSE, log.p = TRUE)
+    x <- qgamma(lp + log(runif(1)), shape = shape, rate = rate, lower.tail = FALSE, log.p = TRUE)
+    return(max(x, low)) # guard against roundoff
 }
 
 compute.residuals <- function(sim.dir, burnin = 1000) {

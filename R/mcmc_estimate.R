@@ -1,5 +1,4 @@
 e0.mcmc.sampling <- function(mcmc, thin = 1, start.iter = 2, verbose = FALSE, verbose.iter = 10) {
-	if (!is.null(mcmc$rng.state)) .Random.seed <- mcmc$rng.state
 	niter <- mcmc$iter
 	if (start.iter > niter) return(mcmc)
 	mcmc$thin <- thin

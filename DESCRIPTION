@@ -1,8 +1,8 @@
 Package: bayesLife
 Type: Package
 Title: Bayesian Projection of Life Expectancy
-Version: 5.3-2.9002
-Date: 2026-10-01
+Version: 5.3-2.9003
+Date: 2026-12-30
 Authors@R: c(person(given = "Hana",
                     family = "Sevcikova",
                     role = c("cre", "aut"),
@@ -17,10 +17,10 @@ Authors@R: c(person(given = "Hana",
             )
 Description: Making probabilistic projections of life expectancy for all countries of the world, using a Bayesian hierarchical model <doi:10.1007/s13524-012-0193-x>. Subnational projections are also supported.
 Depends: 
-    bayesTFR (>= 7.4-6),
+    bayesTFR (>= 7.4-7.9008),
     R (>= 3.5.0)
 Imports: wpp2019, hett, car, coda, data.table
-Suggests: wpp2017, wpp2015, wpp2012, wpp2010
+Suggests: snowFT, wpp2017, wpp2015, wpp2012, wpp2010
 License: GPL-3 | file LICENSE
 URL: https://bayespop.csss.washington.edu
 LazyData: false

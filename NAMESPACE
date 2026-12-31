@@ -7,7 +7,7 @@ importFrom(car, dataEllipse)
 importFrom("graphics", "abline", "grid", "legend", "lines", "plot", "points", "text")
 importFrom("grDevices", "rainbow")
 importFrom("stats", "dgamma", "dnorm", "dunif", "median", "pnorm", "quantile", "rexp", "rgamma", 
-           "rnorm", "rt", "runif", "sd", "C", "approxfun", "lowess", "na.omit")
+           "rnorm", "pgamma", "qgamma", "qnorm", "rt", "runif", "sd", "C", "approxfun", "lowess", "na.omit")
 importFrom("utils", "modifyList", "data")
            
 #exportPattern("^[[:alpha:]]+")

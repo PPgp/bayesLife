@@ -23,7 +23,7 @@ Furthermore, the object contains components:
 \item{output.dir}{Subdirectory (relative to \code{output.dir} in the \code{\link{bayesLife.mcmc.meta}} object) where results of this chain are stored.}
 \item{traces}{This is a placeholder for keeping whole parameter traces in the memory.  If the processing operates in a low memory mode, it will be 0.  It can be filled in using the function \code{\link{get.e0.mcmc}(\dots, low.memory=FALSE)}. In such a case, \code{traces} is a \eqn{I \times J}{I x J} array where \eqn{I} is the MCMC \code{length} and \eqn{J} is the number of parameters.}
 \item{traces.burnin}{Burnin used to retrieve the traces, i.e. how many stored iterations are missing from the beginning in the \code{traces} array comparing to the \sQuote{raw} traces on the disk.}
-\item{rng.state}{State of the random number generator at the end of the last finished interation.}
+\item{rng.state}{State of the random number generator at the end of the last finished iteration. It is for information only, i.e. it is not restored when the simulation is continued.}
 \item{meta}{Object of class \code{\link{bayesLife.mcmc.meta}} used for simulation of this chain.}
 }
 \details{

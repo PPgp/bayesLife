@@ -828,3 +828,138 @@ test.run.annual.simulation <- function(wpp.year = 2019) {
     unlink(sim.dir, recursive=TRUE)
 }
 
+
+test.truncated.samplers <- function() {
+    # Truncated normal and gamma draws (issue #20)
+    test.name <- 'sampling from truncated normal and gamma distributions'
+    start.test(test.name)
+    # the 10th trial is the first one within the bounds
+    set.seed(28); x <- rnorm(10)
+    set.seed(28); stopifnot(identical(bayesLife:::rnorm.trunc(0, 1, low=1.5, high=10), x[10]))
+    set.seed(26); x <- replicate(10, rgamma(1, shape=2, rate=2))
+    set.seed(26); stopifnot(identical(bayesLife:::rgamma.ltrunc(2, 2, low=2.2), x[10]))
+    
+    # compare with the exact distributions, including intervals with low probability
+    set.seed(1)
+    N <- 5000
+    for(cs in list(c(0.5, 0.3, 0, 2), c(-3, 1, 0, 10), c(14, 1, 0, 10), c(5, 10, 4.9, 5))) {
+        x <- replicate(N, bayesLife:::rnorm.trunc(cs[1], cs[2], cs[3], cs[4]))
+        cdf <- function(q) (pnorm(q, cs[1], cs[2]) - pnorm(cs[3], cs[1], cs[2]))/diff(pnorm(cs[3:4], cs[1], cs[2]))
+        stopifnot(all(x >= cs[3] & x <= cs[4]), ks.test(x, cdf)$p.value > 0.001)
+    }
+    for(cs in list(c(2, 2, 0.01), c(2, 2, 5), c(1000, 1.2e5, 0.01))) {
+        x <- replicate(N, bayesLife:::rgamma.ltrunc(cs[1], cs[2], cs[3]))
+        cdf <- function(q) 1 - pgamma(q, cs[1], cs[2], lower.tail=FALSE)/pgamma(cs[3], cs[1], cs[2], lower.tail=FALSE)
+        stopifnot(all(x >= cs[3]), ks.test(x, cdf)$p.value > 0.001)
+    }
+    # extreme tails
+    x <- c(replicate(100, bayesLife:::rnorm.trunc(-100, 1, 0, 10)), replicate(100, bayesLife:::rnorm.trunc(200, 1, 0, 10)))
+    stopifnot(all(is.finite(x)), all(x >= 0 & x <= 10), length(unique(x)) == 200)
+    test.ok(test.name)
+}
+
+test.random.seed <- function() {
+    # Seed when continuing MCMCs and running extra countries (issue #14)
+    test.name <- 'random seed'
+    start.test(test.name)
+    # loading snow draws a random number, so do it before any seed is set
+    loadNamespace('snowFT')
+    root <- tempfile()
+    dir.create(root)
+    copy.sim <- function(from) {
+        to <- tempfile(tmpdir=root)
+        dir.create(to)
+        file.copy(list.files(from, full.names=TRUE), to, recursive=TRUE)
+        to
+    }
+    omega <- function(dir) sapply(get.e0.mcmc(dir)$mcmc.list, function(mc) 
+        scan(file.path(dir, mc$output.dir, 'omega.txt'), quiet=TRUE))
+    
+    # parallel runs without a seed depend on the state of the main process
+    run <- function(s) {
+        dir <- tempfile(tmpdir=root)
+        set.seed(s)
+        run.e0.mcmc(nr.chains=2, iter=5, thin=1, output.dir=dir, parallel=TRUE)
+        omega(dir)
+    }
+    stopifnot(!any(run(1)[-1,] == run(2)[-1,]))
+    
+    sim.dir <- file.path(root, 'sim')
+    run.e0.mcmc(nr.chains=2, iter=5, thin=1, output.dir=sim.dir, seed=1)
+    auto.conf <- list(max.loops=2, iter.incr=5, thin=1, burnin=0) # never converges in this few iterations
+    for (parallel in c(FALSE, TRUE)) {
+        go <- function(caller.seed, iter=5, ..., dir=copy.sim(sim.dir)) {
+            set.seed(caller.seed)
+            continue.e0.mcmc(iter=iter, output.dir=dir, parallel=parallel, ...)
+            omega(dir)
+        }
+        s7 <- go(1, seed=7)
+        stopifnot(nrow(s7) == 10, identical(s7, go(2, seed=7)), !identical(s7, go(1, seed=8)))
+        # without a seed it depends on the caller
+        n1 <- go(1)
+        stopifnot(identical(n1, go(1)), !identical(n1, go(2)))
+        # auto run is reproducible but the seed is not re-used in the second loop
+        auto <- go(1, iter='auto', auto.conf=auto.conf, seed=7)
+        stopifnot(nrow(auto) == 15, identical(auto, go(2, iter='auto', auto.conf=auto.conf, seed=7)))
+        dir <- copy.sim(sim.dir)
+        go(1, seed=7, dir=dir)
+        reused <- go(1, seed=7, dir=dir)
+        stopifnot(identical(auto[1:10,], reused[1:10,]), !identical(auto[11:15,], reused[11:15,]))
+        
+        # extra countries
+        extra <- function(caller.seed, ...) {
+            dir <- copy.sim(sim.dir)
+            set.seed(caller.seed)
+            run.e0.mcmc.extra(sim.dir=dir, countries=903, burnin=0, parallel=parallel, ...)
+            files <- sort(list.files(dir, pattern='country903\\.txt', recursive=TRUE))
+            stopifnot(length(files) > 0)
+            lapply(file.path(dir, files), readLines)
+        }
+        e7 <- extra(1, seed=7)
+        stopifnot(identical(e7, extra(2, seed=7)), !identical(e7, extra(1, seed=8)))
+    }
+    # the stored state is the one at the end of the simulation
+    dir <- copy.sim(sim.dir)
+    continue.e0.mcmc(iter=5, output.dir=dir, seed=3)
+    stopifnot(identical(get.e0.mcmc(dir)$mcmc.list[[2]]$rng.state, get('.Random.seed', envir=globalenv())))
+    test.ok(test.name)
+    unlink(root, recursive=TRUE)
+}
+
+test.extra.uses.all.chains <- function() {
+    # Hyperparameters for extra countries are sampled from all chains (issue #12)
+    test.name <- 'sampling hyperparameters for extra countries from all chains'
+    start.test(test.name)
+    ns <- asNamespace('bayesLife')
+    # run extra countries and check the omega values used in each chain
+    check.extra <- function(sim.dir, burnin, thin=1, stored.thin=1) {
+        chains <- lapply(get.e0.mcmc(sim.dir)$mcmc.list, function(mc) 
+            get.e0.parameter.traces(list(mc), 'omega', burnin=burnin)[,1])
+        allowed <- lapply(chains, function(x) x[seq(1, length(x), by=max(thin/stored.thin, 1))])
+        used <- list()
+        record <- function(x) used[[length(used)+1]] <<- x
+        suppressMessages(trace('e0.mcmc.sampling.extra', where=ns, print=FALSE,
+              exit=bquote(.(record)(hyperparameters$omega))))
+        on.exit(suppressMessages(untrace('e0.mcmc.sampling.extra', where=ns)))
+        run.e0.mcmc.extra(sim.dir=sim.dir, countries=c(908, 924), burnin=burnin, thin=thin, seed=1)
+        stopifnot(length(used) == length(chains))
+        for(u in used) {
+            stopifnot(length(u) > 0, all(u %in% unlist(allowed)))
+            for(ch in allowed) stopifnot(any(u %in% ch))
+        }
+    }
+    sim.dir <- tempfile()
+    run.e0.mcmc(nr.chains=2, iter=20, thin=1, output.dir=sim.dir, seed=1)
+    check.extra(sim.dir, burnin=10)
+    check.extra(sim.dir, burnin=10, thin=5)
+    # chains of different length
+    continue.e0.mcmc(iter=10, chain.ids=2, output.dir=sim.dir, seed=1)
+    check.extra(sim.dir, burnin=10)
+    unlink(sim.dir, recursive=TRUE)
+    # thinned simulation
+    sim.dir <- tempfile()
+    run.e0.mcmc(nr.chains=2, iter=40, thin=2, output.dir=sim.dir, seed=1)
+    check.extra(sim.dir, burnin=10, thin=6, stored.thin=2)
+    unlink(sim.dir, recursive=TRUE)
+    test.ok(test.name)
+}

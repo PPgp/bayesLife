@@ -216,8 +216,9 @@ mcmc.run.chain.e0 <- function(chain.id, meta, thin = 1, iter = 100, starting.val
 continue.e0.mcmc <- function(iter, chain.ids = NULL, 
                              output.dir = file.path(getwd(), 'bayesLife.output'), 
                              parallel = FALSE, nr.nodes = NULL, auto.conf = NULL, 
-                             verbose = FALSE, verbose.iter=10, ...) {
+                             verbose = FALSE, verbose.iter=10, seed = NULL, ...) {
         mcmc.set <- get.e0.mcmc(output.dir)
+        if(!is.null(seed)) set.seed(seed)
         opts <- mcmc.set$meta$mcmc.options
         auto.run <- FALSE
         if(iter == 'auto') { 
@@ -238,7 +239,7 @@ continue.e0.mcmc <- function(iter, chain.ids = NULL,
         if (parallel) { # run chains in parallel
                 if(is.null(nr.nodes)) nr.nodes<-length(chain.ids)
                 chain.list <- bayesTFR:::bDem.performParallel(nr.nodes, chain.ids, continue.e0.chain, 
-                                                initfun=opts$parallel.init.function, 
+                                                initfun=opts$parallel.init.function, seed=seed,
                                                 mcmc.list=mcmc.set$mcmc.list, iter=iter, 
                                                 verbose=verbose, verbose.iter=verbose.iter, ...)
                 for (i in 1:length(chain.ids))
@@ -257,6 +258,7 @@ continue.e0.mcmc <- function(iter, chain.ids = NULL,
 			if(auto.conf$max.loops>1) {
 				for(loop in 2:auto.conf$max.loops) {
 					if(!inherits(diag, "try-error") && has.mcmc.converged(diag)) break
+					# no seed here, otherwise each loop would use the same random numbers
 					mcmc.set <- continue.e0.mcmc(iter=auto.conf$iter.incr, output.dir=output.dir, nr.nodes=nr.nodes,
 												 parallel=parallel, verbose=verbose, verbose.iter=verbose.iter, ...)
 					diag <- try(e0.diagnose(sim.dir=output.dir, keep.thin.mcmc=TRUE, 
@@ -285,9 +287,10 @@ run.e0.mcmc.extra <- function(sim.dir=file.path(getwd(), 'bayesLife.output'),
 								countries = NULL, my.e0.file = NULL, iter = NULL,
 								thin = 1, burnin = 0, parallel = FALSE, nr.nodes = NULL, 
 								my.locations.file = NULL, country.overwrites = NULL, 
-								verbose = FALSE, verbose.iter = 100, ...) {
+								verbose = FALSE, verbose.iter = 100, seed = NULL, ...) {
 									
     mcmc.set <- get.e0.mcmc(sim.dir)
+    if(!is.null(seed)) set.seed(seed)
 	Eini <- e0.mcmc.meta.ini.extra(mcmc.set, countries = countries, 
 	                                my.e0.file = my.e0.file, 
 							        my.locations.file = my.locations.file, 
@@ -299,7 +302,6 @@ run.e0.mcmc.extra <- function(sim.dir=file.path(getwd(), 'bayesLife.output'),
 		return(invisible(mcmc.set))
 	}
 	chain.ids <- names(mcmc.set$mcmc.list)
-	mcthin <- 1
 	if(verbose) {
 	    cat('\nMCMC for extra countries, using settings for ', e0.options("use"), "\n\n")
 	}
@@ -308,19 +310,14 @@ run.e0.mcmc.extra <- function(sim.dir=file.path(getwd(), 'bayesLife.output'),
 		mcmc.set$mcmc.list[[chain]]$meta <- meta
 		mcmc.set$mcmc.list[[chain]] <- e0.mcmc.ini.extra(mcmc.set$mcmc.list[[chain]], countries=Eini$index,
 												index.replace=Eini$index.replace)
-		mcthin <- max(mcthin, mcmc.set$mcmc.list[[chain]]$thin)
 	}
-	mcthin <- mcmc.set$mcmc.list[[1]]$thin
-	total.iter <- mcmc.set$mcmc.list[[1]]$length - bayesTFR:::get.thinned.burnin(mcmc.set$mcmc.list[[1]], burnin)
-	thin <- max(thin, mcthin)
-	post.idx <- if (thin > mcthin) unique(round(seq(thin, total.iter, by=thin/mcthin)))
-				else 1:total.iter
-	if (!is.null(mcmc.set$mcmc.list[[1]]$rng.state)) .Random.seed <- mcmc.set$mcmc.list[[1]]$rng.state
+	# sample hyperparameters from all chains
+	post.idx <- bayesTFR:::get.posterior.index.extra(mcmc.set$mcmc.list, burnin=burnin, thin=thin)
 	
 	if (parallel) { # run chains in parallel
 		if(is.null(nr.nodes)) nr.nodes<-length(chain.ids)
 		chain.list <- bayesTFR:::bDem.performParallel(nr.nodes, chain.ids, e0.mcmc.run.chain.extra, 
-						initfun = mcmc.set$meta$mcmc.options$parallel.init.function, 
+						initfun = mcmc.set$meta$mcmc.options$parallel.init.function, seed=seed,
 						mcmc.list=mcmc.set$mcmc.list, countries=Eini$index, 
 						posterior.sample=post.idx, iter=iter, burnin=burnin, verbose=verbose, verbose.iter=verbose.iter, ...)
 		for (i in 1:length(chain.ids))
