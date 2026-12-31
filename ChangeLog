@@ -7,9 +7,15 @@ each chain. Results of seeded runs with multiple chains change (thanks to Sam Cl
 New argument seed in continue.e0.mcmc and run.e0.mcmc.extra. Removed an ineffective attempt 
 to restore the state of the random number generator (thanks to Sam Clark).
 
+World parameters k and lambda.k are now updated via slice sampling, as the other world 
+parameters. Previously, in the annual model with many countries, the Metropolis-Hastings 
+proposals were almost never accepted, so that lambda.k could stay at its initial value for 
+the whole run and k moved rarely. New options slice.width for k and lambda.k. Results of 
+seeded runs change (thanks to Sam Clark).
+
 Sampling from truncated normal (world k) and truncated gamma (omega) is now exact. Previously, 
 the draw was replaced by a bound if the 10th trial was reached, even if that trial 
-was within the bounds (issue #20, thanks to Sam Clark).
+was within the bounds (thanks to Sam Clark).
 
 Dependency on bayesTFR >= 7.4-7.9008. Package snowFT added to Suggests.
 

@@ -127,7 +127,7 @@ e0.mcmc.options.default <- function() {
             ), npar = 4),
         k = structure(
             list(ini = NULL, ini.low = 3, ini.up = 5, 
-                 prior.low = 0, prior.up = 10
+                 prior.low = 0, prior.up = 10, slice.width = 1
             ),
             npar = 1),
         z = structure(
@@ -140,7 +140,8 @@ e0.mcmc.options.default <- function() {
                  ini.up =  c(0.1, 0.1, 0.1, 0.1),
                  slice.width = c(0.1,0.1,0.1,0.1)
             ), npar = 4),
-        lambda.k = structure(list(ini = NULL, ini.low = 0.3, ini.up = 1), npar = 1),
+        lambda.k = structure(list(ini = NULL, ini.low = 0.3, ini.up = 1,
+                                  slice.width = 1), npar = 1),
         lambda.z = structure(list(ini = NULL, ini.low = 1, ini.up = 40,
                                   slice.width = 10), npar = 1),
         omega = structure(list(ini = NULL, ini.low = 0.1, ini.up = 5,

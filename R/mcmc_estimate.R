@@ -32,40 +32,21 @@ create.ctrl.env <- function(mcenv, meta) {
     return(within(ctrlenv, {
                       T <- nrow(meta$e0.matrix) - 1
                       C <- meta$nr.countries
-                      delta.sq <- meta$mcmc.options$delta^2	
                       Triangle.prop <- rep(0,4)
                       dlf <- list()
                       DLdata <- get.DLdata.for.estimation(meta, 1:C)
                       psi.shape <- get.psi.shape(DLdata, C)
                       cs.data <- get.cs.data.for.update(meta, DLdata, 1:C)
-                      recompute.par.integral <- rep(TRUE, 6)
-                      wpar.integral.to.mC <- sapply(1:6, 
-                                                    compute.par.integral.to.mC, mcenv = mcenv, 
-                                                    opts = meta$mcmc.options, 
-                                                    lambdas.sqrt = sqrt(c(mcenv$lambda, mcenv$lambda.k, mcenv$lambda.z)), 
-                                                    C = C)
             }))
 }
 
 update.mcmc.parameters <- function(mcenv, ctrlenv, opts) {
-    delta.sq <- cs.data <- psi.shape <- NULL # to avoid R check note "no visible binding ..."
+    cs.data <- psi.shape <- NULL # to avoid R check note "no visible binding ..."
     ctrlenv <- within(ctrlenv, {
-    # Update Triangle, k, z using Metropolis-Hastings sampler
+    # Update Triangle, k, z using slice sampling
     ###########################################
-    sum.Trkz.c <- rowSums(mcenv$Triangle.c)
-    sum.Trkz.c <- c(sum.Trkz.c, sum(mcenv$k.c), sum(mcenv$z.c))
     lambdas <- c(mcenv$lambda, mcenv$lambda.k, mcenv$lambda.z)
     lambdas.sqrt <- sqrt(lambdas)
-    Tr.var <- 1./(1./delta.sq + C*lambdas)
-    Tr.sd <- sqrt(Tr.var)
-    Tr.mean <- (opts$a/delta.sq + sum.Trkz.c*lambdas)*Tr.var
-    for (i in 1:6) {
-        if(recompute.par.integral[i]) {
-            wpar.integral.to.mC[i] <- compute.par.integral.to.mC(i, mcenv = mcenv, opts = opts, 
-                                                                 lambdas.sqrt, C)
-            recompute.par.integral[i] <- FALSE
-        }
-    }
     ntries <- 1
     current.delta <- mcenv$Triangle
     while(ntries <= 50) {
@@ -84,17 +65,12 @@ update.mcmc.parameters <- function(mcenv, ctrlenv, opts) {
         ntries <- ntries + 1
     }
     mcenv$Triangle <- Triangle.prop
-    # k is truncated normal in [0,10]
-    k.prop <- rnorm.trunc(mean = Tr.mean[5], sd = Tr.sd[5], 
-                          low = opts$k$prior.low, high = opts$k$prior.up)
-    accept.prob <- ((par.integral(k.prop, lambdas.sqrt[5], 
-                                  low = opts$k.c$prior.low, 
-                                  up = opts$k.c$prior.up)
-                     )^(-C))/wpar.integral.to.mC[5]
-    if (accept.prob >= 1 || runif(1) < accept.prob) {
-        mcenv$k <- k.prop
-        recompute.par.integral[5] <- TRUE
-    }
+    # k is truncated normal in [0,10] ([0,2] in the annual model)
+    mcenv$k <- slice.sampling(mcenv$k, logdensity.Triangle.k.z, get.slice.width(opts$k), 
+                              low = opts$k$prior.low, up = opts$k$prior.up,
+                              alpha = opts$a[5], delta = opts$delta[5], 
+                              par.c = mcenv$k.c, sd = 1/lambdas.sqrt[5], 
+                              c.low = opts$k.c$prior.low, c.up = opts$k.c$prior.up)
     # z is truncated normal in [0,1.15]
     mcenv$z <- slice.sampling(mcenv$z, logdensity.Triangle.k.z, opts$z$slice.width, 
                               low = opts$z$prior.low, up = opts$z$prior.up,
@@ -117,18 +93,9 @@ update.mcmc.parameters <- function(mcenv, ctrlenv, opts) {
     mcenv$omega <- 1/sqrt(rgamma.ltrunc(shape=psi.shape, rate=0.5*sum.term.for.omega, low=0.01))
     #omega.update(mcenv, dlf, DLdata=DLdata)
     
-    # Update lambdas using MH-algorithm
+    # Update lambdas using slice sampling
     ###########################################
-    for (i in 1:6) {
-        if(recompute.par.integral[i]) {
-            wpar.integral.to.mC[i] <- compute.par.integral.to.mC(i, mcenv = mcenv, 
-                                                                 opts = opts, 
-                                                                 lambdas.sqrt, C)
-            recompute.par.integral[i] <- FALSE
-        }
-    }
-    laccepted <- lambdas.update(mcenv, wpar.integral.to.mC, C)
-    recompute.par.integral <- recompute.par.integral | laccepted
+    lambdas.update(mcenv)
     })
     return(list(mc = mcenv, ctrl = ctrlenv))
 }
@@ -149,22 +116,10 @@ store.sample.to.disk <- function(iter, niter, mcenv, verbose = FALSE) {
 
 unblock.gtk <- function(...) bayesTFR:::unblock.gtk(...)
 
-compute.par.integral.to.mC <- function(i, mcenv, opts, lambdas.sqrt, C) {
-	if(i <= 4)
-		return(par.integral(mcenv$Triangle[i], lambdas.sqrt[i], 
-					low = opts$Triangle.c$prior.low[i], 
-					up = opts$Triangle.c$prior.up[i])^-C)
-	if(i==5)
-		return(par.integral(mcenv$k, lambdas.sqrt[5], 
-						low = opts$k.c$prior.low, 
-						up = opts$k.c$prior.up)^-C)
-	return(par.integral(mcenv$z, lambdas.sqrt[6], 
-						low = opts$z.c$prior.low, 
-						up = opts$z.c$prior.up)^-C)
-}
-
-par.integral <- function(par, sigma.inv, low=0, up=100) { 
-	return(pnorm((up-par)*sigma.inv) - pnorm((low-par)*sigma.inv))
+get.slice.width <- function(par.opts, default = 1) {
+    # Simulations created with bayesLife < 5.3-3 do not have slice.width for k and lambda.k 
+    # among their options, but it must be possible to continue them.
+    if(is.null(par.opts$slice.width)) default else par.opts$slice.width
 }
 
 get.psi.shape <- function(DLdata, C) {
@@ -367,11 +322,10 @@ logdensity.Triangle.k.z.c <- function(x, mean, sd, dlx, low, up, par.idx, p1, p2
 	return(res$logdens)	
 }
 
-lambdas.update <- function(mcmc, wpar.integral.to.mC, C) {
-	# Update lambdas using MH-algorithm
+lambdas.update <- function(mcmc) {
+	# Update lambdas using slice sampling
     opts <- mcmc$meta$mcmc.options
 	tau.sq <- opts$tau^2
-	accepted <- rep(FALSE, 6)
 	for(i in 1:4) {
 		mcmc$lambda[i] <- slice.sampling(mcmc$lambda[i], logdensity.lambda, 
 		                                 opts$lambda$slice.width[i], nu = opts$nu, 
@@ -383,14 +337,13 @@ lambdas.update <- function(mcmc, wpar.integral.to.mC, C) {
 								        tau.sq = tau.sq[i])
 	}
 	# update lambda.k 
-	prop <- proposal.lambda(opts$nu, tau.sq[5], mcmc$k, mcmc$k.c, mcmc$meta$nr.countries)
-	prob_accept <- ((par.integral(mcmc$k, sqrt(prop), 
-						low = opts$k.c$prior.low, 
-						up = opts$k.c$prior.up))^(-C))/wpar.integral.to.mC[5]
-	if (prob_accept >= 1 || runif(1) < prob_accept) {
-		mcmc$lambda.k <- prop
-		accepted[5] <- TRUE
-	}
+	mcmc$lambda.k <- slice.sampling(mcmc$lambda.k, logdensity.lambda, 
+	                                get.slice.width(opts$lambda.k), 
+								nu = opts$nu, low = 0, up = Inf, 
+								c.low = opts$k.c$prior.low, 
+								c.up = opts$k.c$prior.up,
+								Triangle = mcmc$k, Triangle.c = mcmc$k.c, 
+								tau.sq = tau.sq[5])
 	# update lambda.z
 	mcmc$lambda.z <- slice.sampling(mcmc$lambda.z, logdensity.lambda, 
 	                                opts$lambda.z$slice.width, 
@@ -399,8 +352,7 @@ lambdas.update <- function(mcmc, wpar.integral.to.mC, C) {
 								c.up = opts$z.c$prior.up,
 								Triangle = mcmc$z, Triangle.c = mcmc$z.c, 
 								tau.sq=tau.sq[6])
-
-	return(accepted)
+	return()
 }
 
 logdensity.Triangle.k.z <- function(par, low, up, alpha, delta, par.c, sd, c.low, c.up) {
@@ -413,10 +365,6 @@ logdensity.lambda <- function(lambda, nu, c.low, c.up, Triangle, Triangle.c, tau
 			sum(log(pmax(dnorm.trunc(Triangle.c, mean = Triangle, sd = 1/sqrt(lambda), 
 			                         c.low, c.up), 
 				.Machine$double.xmin))))
-}
-
-proposal.lambda <- function(nu, tau.sq, Triangle, Triangle.c, C) {
-	return(rgamma(1, (nu+C)/2, rate=tau.sq+0.5*sum((Triangle.c-Triangle)^2)))
 }
 
 omega.update <- function(mcmc, dlf, DLdata) {

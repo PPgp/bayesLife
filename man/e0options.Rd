@@ -74,7 +74,7 @@ For both, \code{e0mcmc.options} and \code{e0pred.options}, when a specific optio
         \item{ini}{vector of initial values for \eqn{k} (\eqn{z}). Its length (if not \code{NULL}) should correspond to the number of MCMC chains. By default, the initial values are equally spaced between \code{ini.low} and \code{ini.up}. In case of one chain, the initial value is by default the middle point of the interval.}
         \item{ini.low, ini.up}{single value giving the lower and upper bounds for initial values of \eqn{k} (\eqn{z}). It is only used if \code{ini} is \code{NULL}. Regarding defaults for the \eqn{z} parameter, see Note below.}
          \item{prior.low, prior.up}{single value giving the lower and upper bounds for the prior (truncated normal) distribution  of \eqn{k} (\eqn{z}). Regarding defaults for the \eqn{z} parameter, see Note below.}
-         \item{slice.width}{single value giving the slice width for MCMC slice sampling of the \eqn{z} parameter (not available for \eqn{k}).}
+         \item{slice.width}{single value giving the slice width for MCMC slice sampling of the \eqn{k} (\eqn{z}) parameter.}
         }}
     \item{lambda}{list with elements:
         \describe{
@@ -89,7 +89,7 @@ For both, \code{e0mcmc.options} and \code{e0pred.options}, when a specific optio
         \describe{     
         \item{ini}{vector of initial values for \eqn{\lambda_k}{lambda_k} (\eqn{\lambda_z}{lambda_z}). Its length (if not \code{NULL}) should correspond to the number of MCMC chains. By default, the initial values are equally spaced between \code{ini.low} and \code{ini.up}. In case of one chain, the initial value is by default the middle point of the interval.}
        \item{ini.low, ini.up}{single value giving the lower and upper bounds for initial values of \eqn{\lambda_k}{lambda_k} (\eqn{\lambda_z}{lambda_z}). It is only used if \code{ini} is \code{NULL}.} 
-        \item{slice.width}{single value giving the slice width for MCMC slice sampling of the \eqn{\lambda_z}{lambda_z} parameter (not available for \eqn{\lambda_k}{lambda_k}).}
+        \item{slice.width}{single value giving the slice width for MCMC slice sampling of the \eqn{\lambda_k}{lambda_k} (\eqn{\lambda_z}{lambda_z}) parameter.}
         }}
     \item{omega}{list with elements:
             \describe{ 

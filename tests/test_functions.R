@@ -776,6 +776,10 @@ test.run.annual.simulation <- function(wpp.year = 2019) {
                      annual = TRUE, present.year = 2018, wpp.year = wpp.year)
     stopifnot(get.total.iterations(m$mcmc.list, 0) == 10)
     stopifnot(all(1953:2018 %in% rownames(m$meta$e0.matrix)))
+    # world k and lambda.k must move in every iteration (issue #8)
+    for(par in c("k", "lambda.k"))
+        for(mc in m$mcmc.list)
+            stopifnot(!anyDuplicated(get.e0.parameter.traces(list(mc), par.names = par)))
     test.ok(test.name)
     
     test.name <- 'running annual MCMC for extra country'
