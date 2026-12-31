@@ -27,6 +27,7 @@ if(!cran) {
 	test.my.locations.extra()
 	test.reproduce.simulation()
 	test.truncated.samplers()
+	test.e0.lower.bound()
 	test.random.seed()
 	test.extra.uses.all.chains()
 	for (wpp in c(2019, 2024)){

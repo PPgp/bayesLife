@@ -1,30 +1,61 @@
 if(getRversion() >= "2.15.1") utils::globalVariables("loess_sd")
 data(loess_sd, envir=environment())
 
-generate.e0.trajectory <- function(x, l.start, kap, n.proj = 11, p1 = 9, p2 = 9, const.var = FALSE, ...){
+generate.e0.trajectory <- function(x, l.start, kap, n.proj = 11, p1 = 9, p2 = 9, const.var = FALSE, ..., 
+                                   lower = 0, max.tries = 50){
+  # The random error is redrawn if e0 would fall below the lower bound. If it is still below
+  # after max.tries draws, e0 is set to the bound.
   proj <- NULL
   proj[1] <- l.start
   for(a in 2:(n.proj+1)) {
-  	proj[a] <- proj[a-1] + g.dl6(x, proj[a-1], p1 = p1, p2 = p2) + 
-  	            rnorm(1, mean = 0, sd = (kap*if(const.var) 1 else loess.lookup(proj[a-1])))
+    proj.mean <- proj[a-1] + g.dl6(x, proj[a-1], p1 = p1, p2 = p2)
+    sd <- kap*if(const.var) 1 else loess.lookup(proj[a-1])
+    for(i in 1:max.tries) {
+        proj[a] <- proj.mean + rnorm(1, mean = 0, sd = sd)
+        if(proj[a] >= lower) break
+    }
+    proj[a] <- max(proj[a], lower)
   }
   return(proj[2:length(proj)])
 }
 
-generate.e0.trajectories <- function(x, l.start, kap, n.proj = 11, p1 = 9, p2 = 9, const.var = FALSE) {
+generate.e0.trajectories <- function(x, l.start, kap, n.proj = 11, p1 = 9, p2 = 9, const.var = FALSE, 
+                                     lower = 0, max.tries = 50) {
     # Vectorized version of generate.e0.trajectory: generates one trajectory for each row 
     # of the parameter matrix x (kap is a vector of the same length).
     # The random deviates are drawn in the same order as when calling generate.e0.trajectory
-    # for each row in turn, so both give the same results for the same seed.
+    # for each row in turn, so both give the same results for the same seed, 
+    # unless an error had to be redrawn because e0 would fall below the lower bound.
+    # If there were any redraws, the result has an attribute "redraws" with elements
+    # draws (number of redrawn errors), trajectories (number of trajectories affected)
+    # and bounded (number of values set to the bound after max.tries draws).
     nr.traj <- nrow(x)
+    kap <- rep_len(kap, nr.traj)
     eps <- matrix(rnorm(n.proj * nr.traj), nrow = n.proj)
     proj <- matrix(NA, nrow = n.proj + 1, ncol = nr.traj)
     proj[1, ] <- l.start
+    nr.redraws <- nr.bounded <- 0
+    redrawn <- rep(FALSE, nr.traj)
     for(a in 2:(n.proj+1)) {
         sd <- kap*if(const.var) 1 else loess.lookup(proj[a-1, ])
-        proj[a, ] <- proj[a-1, ] + g.dl6.multi(x, proj[a-1, ], p1 = p1, p2 = p2) + sd * eps[a-1, ]
+        proj.mean <- proj[a-1, ] + g.dl6.multi(x, proj[a-1, ], p1 = p1, p2 = p2)
+        proj[a, ] <- proj.mean + sd * eps[a-1, ]
+        below <- which(proj[a, ] < lower)
+        redrawn[below] <- TRUE
+        tries <- 1
+        while(length(below) > 0 && tries < max.tries) {
+            proj[a, below] <- proj.mean[below] + sd[below] * rnorm(length(below))
+            nr.redraws <- nr.redraws + length(below)
+            below <- below[proj[a, below] < lower]
+            tries <- tries + 1
+        }
+        proj[a, below] <- lower
+        nr.bounded <- nr.bounded + length(below)
     }
-    return(proj[-1, , drop = FALSE])
+    res <- proj[-1, , drop = FALSE]
+    if(any(redrawn)) 
+        attr(res, "redraws") <- c(draws = nr.redraws, trajectories = sum(redrawn), bounded = nr.bounded)
+    return(res)
 }
 
 get.nr.traj.burnin.from.diagnostics <- function(sim.dir, verbose = FALSE) {
@@ -293,13 +324,18 @@ run.e0.projection.for.all.countries <- function(setup, traj.fun = "generate.e0.t
             }
             if(is.character(traj.fun) && traj.fun == "generate.e0.trajectory") {
                 # default: generate all trajectories at once
-                trajectories[proj.idx, ] <- generate.e0.trajectories(cs.par.values[1:nr_simu, , drop = FALSE], 
-                                                                    l.start = all.e0[last.val.idx], 
-                                                                    kap = var.par.values[1:nr_simu,'omega'],
-                                                                    n.proj = length(proj.idx),
-                                                                    p1 = meta$mcmc.options$dl.p1, 
-                                                                    p2 = meta$mcmc.options$dl.p2, 
-                                                                    const.var = meta$constant.variance)
+                new.traj <- generate.e0.trajectories(cs.par.values[1:nr_simu, , drop = FALSE], 
+                                                         l.start = all.e0[last.val.idx], 
+                                                         kap = var.par.values[1:nr_simu,'omega'],
+                                                         n.proj = length(proj.idx),
+                                                         p1 = meta$mcmc.options$dl.p1, 
+                                                         p2 = meta$mcmc.options$dl.p2, 
+                                                         const.var = meta$constant.variance)
+                trajectories[proj.idx, ] <- new.traj
+                redraws <- attr(new.traj, "redraws")
+                if(verbose && !is.null(redraws))
+                    cat('\t', redraws['draws'], 'errors redrawn in', redraws['trajectories'], 'out of', nr_simu, 
+                        'trajectories to keep e0 non-negative;', redraws['bounded'], 'values set to 0.\n')
             } else if(!is.null(trajs.fun)) {
                 trajectories[proj.idx, ] <- do.call(trajs.fun, list(x = cs.par.values[1:nr_simu, , drop = FALSE], 
                                                                     l.start = all.e0[last.val.idx], 
@@ -756,7 +792,7 @@ e0.jmale.predict <- function(e0.pred, estimates=NULL, gap.lim=c(0,18),  #gap.lim
 				    }
 				}
 			}
-			mtraj[time] <- ftraj[time] - W[time]*Gt
+			mtraj[time] <- max(ftraj[time] - W[time]*Gt, 0) # male e0 cannot be negative
 			Gprev <- Gt
 		}
 		return(mtraj)

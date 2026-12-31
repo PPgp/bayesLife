@@ -17,6 +17,12 @@ Sampling from truncated normal (world k) and truncated gamma (omega) is now exac
 the draw was replaced by a bound if the 10th trial was reached, even if that trial 
 was within the bounds (thanks to Sam Clark).
 
+Projected e0 cannot fall below zero. If a random error would take a female trajectory 
+below zero, it is redrawn (up to 50 draws, then e0 is set to zero); male e0 is bounded by zero. 
+Previously, such trajectories caused an error or became NA and were dropped from the quantiles. 
+The number of redraws is reported if verbose is TRUE. Results of seeded runs where no trajectory 
+reaches zero are unchanged (thanks to Sam Clark).
+
 Dependency on bayesTFR >= 7.4-7.9008. Package snowFT added to Suggests.
 
 Internal function run.e0.projection.for.all.countries got an argument trajs.fun

@@ -862,6 +862,62 @@ test.truncated.samplers <- function() {
     test.ok(test.name)
 }
 
+test.e0.lower.bound <- function() {
+    # Projected e0 cannot be negative (issue #9)
+    test.name <- 'lower bound of projected e0'
+    start.test(test.name)
+    x <- c(15.8, 41.2, 9.8, 6.2, 0.3, 0.6)
+    n <- 2000
+    X <- matrix(x, n, 6, byrow=TRUE)
+    single <- bayesLife:::generate.e0.trajectory
+    multi <- bayesLife:::generate.e0.trajectories
+    
+    # example from the issue
+    set.seed(1)
+    traj <- single(x, l.start=2, kap=3, n.proj=50)
+    stopifnot(length(traj) == 50, all(is.finite(traj)), all(traj >= 0))
+    
+    for(const.var in c(FALSE, TRUE)) {
+        set.seed(1)
+        traj <- multi(X, l.start=20, kap=rep(2.5, n), n.proj=50, const.var=const.var)
+        redraws <- attr(traj, 'redraws')
+        stopifnot(all(dim(traj) == c(50, n)), all(is.finite(traj)), all(traj >= 0))
+        stopifnot(redraws['draws'] > 0, redraws['trajectories'] > 0, redraws['trajectories'] <= n)
+        # both versions have the same distribution
+        traj1 <- replicate(500, single(x, l.start=20, kap=2.5, n.proj=50, const.var=const.var))
+        stopifnot(all(is.finite(traj1)), all(traj1 >= 0), 
+                  suppressWarnings(ks.test(traj[50,], traj1[50,]))$p.value > 0.001)
+    }
+    # the bound is used if all draws fall below it
+    traj <- multi(X[1:3,], l.start=20, kap=rep(0, 3), n.proj=1, lower=50, max.tries=4)
+    stopifnot(all(traj == 50), attr(traj, 'redraws')['bounded'] >= 3)
+    stopifnot(all(single(x, l.start=20, kap=0, n.proj=1, lower=50, max.tries=4) == 50))
+    
+    # no redraws: same results as without the bound, in both versions
+    set.seed(1); traj <- multi(X[1:100,], l.start=40, kap=rep(1, 100), n.proj=50)
+    set.seed(1); traj1 <- replicate(100, single(x, l.start=40, kap=1, n.proj=50))
+    set.seed(1); nobound <- multi(X[1:100,], l.start=40, kap=rep(1, 100), n.proj=50, lower=-Inf)
+    stopifnot(is.null(attr(traj, 'redraws')), isTRUE(all.equal(traj, traj1)), identical(traj, nobound))
+    
+    # male projections
+    sim.dir <- tempfile()
+    dir.create(sim.dir)
+    file.copy(list.files(system.file('ex-data', 'bayesLife.output', package='bayesLife'), full.names=TRUE), 
+              sim.dir, recursive=TRUE)
+    pred <- get.e0.prediction(sim.dir)
+    code <- get.countries.table(pred)$code[1]
+    traj.file <- file.path(pred$output.directory, paste0('traj_country', code, '.rda'))
+    env <- new.env()
+    load(traj.file, envir=env)
+    env$trajectories[-1, 1] <- 0
+    save(trajectories, file=traj.file, envir=env)
+    mpred <- get.e0.jmale.prediction(e0.jmale.predict(pred, verbose=FALSE))
+    mtraj <- get.e0.trajectories(mpred, code)
+    stopifnot(all(is.finite(mtraj)), all(mtraj >= 0), all(mtraj[-1, 1] == 0), all(mtraj[-1, -1] > 0))
+    unlink(sim.dir, recursive=TRUE)
+    test.ok(test.name)
+}
+
 test.random.seed <- function() {
     # Seed when continuing MCMCs and running extra countries (issue #14)
     test.name <- 'random seed'

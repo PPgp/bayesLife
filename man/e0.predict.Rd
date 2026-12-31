@@ -43,6 +43,8 @@ The trajectories are generated using the double logistic function (Chunn et al. 
 	
 The projection is run for all missing values before the present year, if any. Medians over the trajectories are used as  imputed values and the trajectories are discarded. The process then continues by projecting the future values where all generated trajectories are kept.
 
+Projected life expectancy cannot fall below zero. If a random error would take a trajectory below zero, the error is redrawn. If this happens in 50 consecutive draws, the value is set to zero. If \code{verbose} is \code{TRUE}, the number of such redraws is reported for each country. Male projections derived from the gap model are also bounded by zero.
+
 A special case is when the argument \code{start.year} is given that is smaller or equal the present year. In such a case, imputed missing values before present year are treated as ordinary predictions (trajectories are kept). All historical data between start year and present year are used as projections.
  
 The resulting prediction object is saved into \file{\{output.dir\}/\{subdir\}}. Trajectories for all countries are saved into the same directory in a binary format, one file per country. At the end of the projection, if \code{save.as.ascii} is larger than 0, the function converts the given number of trajectories into a CSV file of a UN-specific format. They are selected by equal spacing (see function \code{\link{convert.e0.trajectories}} for more details on the conversion). In addition, two summary files are created: one in a user-friendly format, the other using a UN-specific coding of the variants and time (see \code{\link{write.e0.projection.summary}} for more details).
